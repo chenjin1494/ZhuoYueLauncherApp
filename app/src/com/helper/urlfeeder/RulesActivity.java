@@ -1,17 +1,15 @@
 package com.helper.urlfeeder;
 
-import android.app.Activity;
-import android.app.AlertDialog;
-import android.content.DialogInterface;
 import android.content.SharedPreferences;
 import android.graphics.Color;
-import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.view.Gravity;
 import android.view.View;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -25,7 +23,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
-/** A compact editor for the system firewall's IP/host rules. */
+/** Apple HIG Liquid Glass editor for the system firewall's IP/host rules. */
 public class RulesActivity extends LoggedActivity {
     private static final String PREFS = "pf";
     private static final String SNAP_BLACK = "rules_snap_black";
@@ -34,13 +32,18 @@ public class RulesActivity extends LoggedActivity {
 
     private final Handler ui = new Handler();
     private SharedPreferences prefs;
+    private FrameLayout depthContainer;
+    private FrameLayout backdropHost;
+    private LinearLayout topBarWrap;
+    private ScrollView scroll;
     private LinearLayout blackList;
     private LinearLayout whiteList;
-    private TextView blackCount;
-    private TextView whiteCount;
+    private TextView blackHeader;
+    private TextView whiteHeader;
     private TextView status;
     private TextView warning;
-    private TextView restoreButton;
+    private View restoreButton;
+    private TextView restoreLabel;
     private EditText input;
     private volatile boolean busy;
 
@@ -48,118 +51,191 @@ public class RulesActivity extends LoggedActivity {
         void apply(List<String> black, List<String> white) throws Exception;
     }
 
-    protected void onCreate(Bundle state) {
+    @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         prefs = getSharedPreferences(PREFS, 0);
         UiStyle.systemBars(this);
         buildUi();
+        applyInsets();
         refreshRules(true);
     }
 
-    protected void onResume() {
+    @Override protected void onResume() {
         super.onResume();
         updateWarning();
     }
 
+    @Override public void onBackPressed() {
+        if (HgComponents.dismissTopModal(this)) return;
+        super.onBackPressed();
+    }
+
     private void buildUi() {
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackground(UiStyle.appBackground());
+        depthContainer = new FrameLayout(this);
+        backdropHost = new FrameLayout(this);
+        backdropHost.setBackground(UiStyle.appBackground(this));
 
-        LinearLayout bar = new LinearLayout(this);
-        bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setPadding(dp(10), dp(8), dp(10), dp(8));
-        bar.setBackgroundColor(UiStyle.BG_TOP);
-        TextView back = action("‹", "返回", new View.OnClickListener() {
-            public void onClick(View v) { finish(); }
-        });
-        TextView title = text("规则管理", 18, UiStyle.TEXT);
-        title.setGravity(Gravity.CENTER_VERTICAL);
-        title.setPadding(dp(7), 0, 0, 0);
-        TextView refresh = action("↻", "刷新规则", new View.OnClickListener() {
-            public void onClick(View v) { refreshRules(false); }
-        });
-        bar.addView(back, lp(dp(48), dp(48)));
-        bar.addView(title, new LinearLayout.LayoutParams(0, dp(48), 1));
-        bar.addView(refresh, lp(dp(48), dp(48)));
-        root.addView(bar, lp(-1, -2));
+        scroll = new ScrollView(this);
+        scroll.setClipToPadding(false);
+        scroll.setSmoothScrollingEnabled(true);
+        scroll.setVerticalScrollBarEnabled(false);
 
-        warning = text("", 12, UiStyle.AMBER);
-        warning.setPadding(dp(12), dp(9), dp(12), dp(9));
-        warning.setBackground(UiStyle.button(this,0xFF332817));
-        root.addView(warning, lp(-1, -2));
-
-        LinearLayout addRow = new LinearLayout(this);
-        addRow.setGravity(Gravity.CENTER_VERTICAL);
-        addRow.setPadding(dp(10), dp(10), dp(10), dp(7));
-        input = new EditText(this);
-        input.setSingleLine(true);
-        input.setTextSize(14);
-        input.setHint("IP 或主机名");
-        input.setPadding(dp(10), 0, dp(10), 0);
-        input.setTextColor(UiStyle.TEXT); input.setHintTextColor(UiStyle.TEXT_3);
-        input.setBackground(UiStyle.field(this));
-        Fonts.apply(input);
-        addRow.addView(input, new LinearLayout.LayoutParams(0, dp(48), 1));
-        TextView addBlack = compactButton("加入黑名单", 0xFFB53C3C, new View.OnClickListener() {
-            public void onClick(View v) { addRule(true); }
-        });
-        LinearLayout.LayoutParams abp = lp(-2, dp(48));
-        abp.leftMargin = dp(6);
-        addRow.addView(addBlack, abp);
-        TextView addWhite = compactButton("加入白名单", 0xFF28704B, new View.OnClickListener() {
-            public void onClick(View v) { addRule(false); }
-        });
-        LinearLayout.LayoutParams awp = lp(-2, dp(48));
-        awp.leftMargin = dp(6);
-        addRow.addView(addWhite, awp);
-        root.addView(addRow, lp(-1, -2));
-
-        LinearLayout tools = new LinearLayout(this);
-        tools.setPadding(dp(10), 0, dp(10), dp(8));
-        restoreButton = compactButton("恢复快照", 0xFF4C5967, new View.OnClickListener() {
-            public void onClick(View v) { restoreSnapshot(); }
-        });
-        tools.addView(restoreButton, new LinearLayout.LayoutParams(0, dp(48), 1));
-        TextView preset = compactButton("加入上报拦截", 0xFF405D85, new View.OnClickListener() {
-            public void onClick(View v) { addBlockingPreset(); }
-        });
-        LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(0, dp(48), 1);
-        pp.leftMargin = dp(6);
-        tools.addView(preset, pp);
-        TextView clear = compactButton("清空全部", 0xFF8F3434, new View.OnClickListener() {
-            public void onClick(View v) { confirmClear(); }
-        });
-        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0, dp(48), 1);
-        cp.leftMargin = dp(6);
-        tools.addView(clear, cp);
-        root.addView(tools, lp(-1, -2));
-
-        status = text("正在读取规则…", 12, UiStyle.TEXT_3);
-        status.setPadding(dp(12), dp(5), dp(12), dp(7));
-        root.addView(status, lp(-1, -2));
-
-        ScrollView scroll = new ScrollView(this);
         LinearLayout body = new LinearLayout(this);
         body.setOrientation(LinearLayout.VERTICAL);
-        body.setPadding(dp(10), dp(2), dp(10), dp(14));
-        blackCount = sectionTitle("阻止规则", UiStyle.DANGER);
-        body.addView(blackCount, lp(-1, -2));
-        blackList = new LinearLayout(this);
-        blackList.setOrientation(LinearLayout.VERTICAL);
-        body.addView(blackList, lp(-1, -2));
-        whiteCount = sectionTitle("允许规则", UiStyle.ACCENT);
-        LinearLayout.LayoutParams wtp = lp(-1, -2);
-        wtp.topMargin = dp(10);
-        body.addView(whiteCount, wtp);
-        whiteList = new LinearLayout(this);
-        whiteList.setOrientation(LinearLayout.VERTICAL);
-        body.addView(whiteList, lp(-1, -2));
+
+        warning = text("", 12, UiStyle.accentAmber(this), false);
+        warning.setPadding(dp(14), dp(10), dp(14), dp(10));
+        warning.setBackground(UiStyle.cardDrawable(this, UiStyle.R_ROW));
+        LinearLayout.LayoutParams wlp = lp(-1, -2);
+        wlp.bottomMargin = dp(12);
+        body.addView(warning, wlp);
+
+        // Rule Composer Inset Card
+        LinearLayout addSec = HgComponents.insetSection(this, "添加规则", null);
+        LinearLayout addCard = HgComponents.sectionCard(addSec);
+        addCard.setPadding(dp(14), dp(14), dp(14), dp(14));
+
+        input = new EditText(this);
+        input.setSingleLine(true);
+        input.setTextSize(14f);
+        input.setHint("输入 IP 或主机名");
+        input.setPadding(dp(14), dp(11), dp(14), dp(11));
+        input.setTextColor(UiStyle.textPrimary(this));
+        input.setHintTextColor(UiStyle.textTertiary(this));
+        input.setBackground(UiStyle.field(this));
+        Fonts.applyMono(input);
+        addCard.addView(input, lp(-1, dp(46)));
+
+        LinearLayout addBtns = new LinearLayout(this);
+        addBtns.setOrientation(LinearLayout.HORIZONTAL);
+        View addBlack = HgComponents.glassPillButton(this, "加入黑名单", SfIcons.MINUS,
+                UiStyle.withAlpha(UiStyle.accentDanger(this), 224), Color.WHITE, null,
+                loggedClick("加入黑名单", new View.OnClickListener() { public void onClick(View v) { addRule(true); } }));
+        View addWhite = HgComponents.glassPillButton(this, "加入白名单", SfIcons.PLUS,
+                UiStyle.withAlpha(UiStyle.accentGreen(this), 224), Color.WHITE, null,
+                loggedClick("加入白名单", new View.OnClickListener() { public void onClick(View v) { addRule(false); } }));
+        addBtns.addView(addBlack, new LinearLayout.LayoutParams(0, dp(42), 1f));
+        LinearLayout.LayoutParams awp = new LinearLayout.LayoutParams(0, dp(42), 1f);
+        awp.leftMargin = dp(8);
+        addBtns.addView(addWhite, awp);
+        LinearLayout.LayoutParams ablp = lp(-1, -2);
+        ablp.topMargin = dp(10);
+        addCard.addView(addBtns, ablp);
+        body.addView(addSec);
+
+        // Snapshot & Preset Tools
+        LinearLayout tools = new LinearLayout(this);
+        tools.setOrientation(LinearLayout.HORIZONTAL);
+        LiquidGlass.GlassFrame rBtn = HgComponents.glassPillButton(this, "恢复快照", SfIcons.REFRESH,
+                UiStyle.controlFill(this), UiStyle.textPrimary(this), null,
+                loggedClick("恢复快照", new View.OnClickListener() { public void onClick(View v) { restoreSnapshot(); } }));
+        restoreButton = rBtn;
+        restoreLabel = findFirstTextView(rBtn);
+        View presetBtn = HgComponents.glassPillButton(this, "上报拦截", SfIcons.SHIELD,
+                UiStyle.withAlpha(UiStyle.accentBlue(this), 224), Color.WHITE, null,
+                loggedClick("加入上报拦截", new View.OnClickListener() { public void onClick(View v) { addBlockingPreset(); } }));
+        View clearBtn = HgComponents.glassPillButton(this, "清空", SfIcons.TRASH,
+                UiStyle.withAlpha(UiStyle.accentDanger(this), 210), Color.WHITE, null,
+                loggedClick("清空全部", new View.OnClickListener() { public void onClick(View v) { confirmClear(); } }));
+        tools.addView(rBtn, new LinearLayout.LayoutParams(0, dp(40), 1.15f));
+        LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(0, dp(40), 1f);
+        pp.leftMargin = dp(8);
+        tools.addView(presetBtn, pp);
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0, dp(40), 0.78f);
+        cp.leftMargin = dp(8);
+        tools.addView(clearBtn, cp);
+        LinearLayout.LayoutParams tlp = lp(-1, -2);
+        tlp.topMargin = dp(12);
+        body.addView(tools, tlp);
+
+        // Black & White Sections
+        LinearLayout bSec = HgComponents.insetSection(this, "阻止规则（黑名单）", null);
+        blackHeader = (TextView) bSec.getChildAt(0);
+        blackList = HgComponents.sectionCard(bSec);
+        LinearLayout.LayoutParams bslp = lp(-1, -2);
+        bslp.topMargin = dp(16);
+        body.addView(bSec, bslp);
+
+        LinearLayout wSec = HgComponents.insetSection(this, "允许规则（白名单）", null);
+        whiteHeader = (TextView) wSec.getChildAt(0);
+        whiteList = HgComponents.sectionCard(wSec);
+        LinearLayout.LayoutParams wslp = lp(-1, -2);
+        wslp.topMargin = dp(16);
+        body.addView(wSec, wslp);
+
         scroll.addView(body, lp(-1, -2));
-        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
-        setContentView(root);
+        backdropHost.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
+        depthContainer.addView(backdropHost, new FrameLayout.LayoutParams(-1, -1));
+
+        LiquidGlass.ScrollEdgeOverlay topEdge = new LiquidGlass.ScrollEdgeOverlay(this, true);
+        depthContainer.addView(topEdge, new FrameLayout.LayoutParams(-1, dp(96)));
+
+        // Floating Liquid Glass Header
+        topBarWrap = new LinearLayout(this);
+        topBarWrap.setGravity(Gravity.CENTER_VERTICAL);
+        topBarWrap.setPadding(dp(14), dp(8), dp(14), dp(8));
+
+        View back = HgComponents.circularIconButton(this, SfIcons.CHEVRON_LEFT, UiStyle.textPrimary(this), backdropHost,
+                loggedClick("返回", new View.OnClickListener() { public void onClick(View v) { finish(); } }));
+        topBarWrap.addView(back, lp(dp(42), dp(42)));
+
+        LiquidGlass.GlassFrame titlePill = new LiquidGlass.GlassFrame(this);
+        titlePill.setCornerRadiusDp(UiStyle.R_CAPSULE);
+        titlePill.setElevated(true);
+        titlePill.bindBackdrop(backdropHost);
+        LinearLayout titles = new LinearLayout(this);
+        titles.setOrientation(LinearLayout.VERTICAL);
+        titles.setPadding(dp(16), dp(7), dp(16), dp(7));
+        titles.addView(text("规则管理", 16, UiStyle.textPrimary(this), true));
+        status = text("正在读取规则…", 11, UiStyle.textTertiary(this), false);
+        Fonts.applyTabular(status);
+        titles.addView(status);
+        titlePill.addView(titles, new FrameLayout.LayoutParams(-1, -2));
+        LinearLayout.LayoutParams ttlp = new LinearLayout.LayoutParams(0, -2, 1f);
+        ttlp.leftMargin = dp(10);
+        ttlp.rightMargin = dp(10);
+        topBarWrap.addView(titlePill, ttlp);
+
+        View refresh = HgComponents.circularIconButton(this, SfIcons.REFRESH, UiStyle.accent(this), backdropHost,
+                loggedClick("刷新规则", new View.OnClickListener() { public void onClick(View v) { refreshRules(false); } }));
+        topBarWrap.addView(refresh, lp(dp(42), dp(42)));
+
+        FrameLayout.LayoutParams hlp = new FrameLayout.LayoutParams(-1, -2);
+        hlp.gravity = Gravity.TOP;
+        depthContainer.addView(topBarWrap, hlp);
+
+        setContentView(depthContainer);
         updateWarning();
         updateSnapshotLabel();
+    }
+
+    private void applyInsets() {
+        if (Build.VERSION.SDK_INT >= 20 && depthContainer != null) {
+            depthContainer.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
+                @Override public android.view.WindowInsets onApplyWindowInsets(View v, android.view.WindowInsets ins) {
+                    int top = ins.getSystemWindowInsetTop();
+                    int bot = ins.getSystemWindowInsetBottom();
+                    int topSafe = top > 0 ? top : dp(24);
+                    topBarWrap.setPadding(dp(14), topSafe + dp(6), dp(14), dp(8));
+                    scroll.setPadding(dp(14), topSafe + dp(70), dp(14), bot + dp(28));
+                    return ins;
+                }
+            });
+        } else {
+            scroll.setPadding(dp(14), dp(76), dp(14), dp(28));
+        }
+    }
+
+    private TextView findFirstTextView(android.view.ViewGroup vg) {
+        for (int i = 0; i < vg.getChildCount(); i++) {
+            View c = vg.getChildAt(i);
+            if (c instanceof TextView) return (TextView) c;
+            if (c instanceof android.view.ViewGroup) {
+                TextView t = findFirstTextView((android.view.ViewGroup) c);
+                if (t != null) return t;
+            }
+        }
+        return null;
     }
 
     private void refreshRules(final boolean initial) {
@@ -206,7 +282,8 @@ public class RulesActivity extends LoggedActivity {
             public void run() {
                 input.setText("");
                 try {
-                    ((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(input.getWindowToken(), 0);
+                    ((InputMethodManager) getSystemService(INPUT_METHOD_SERVICE))
+                            .hideSoftInputFromWindow(input.getWindowToken(), 0);
                 } catch (Exception ignored) {}
             }
         });
@@ -221,20 +298,19 @@ public class RulesActivity extends LoggedActivity {
     }
 
     private void confirmClear() {
-        new AlertDialog.Builder(this)
-            .setTitle("清空全部规则")
-            .setMessage("黑名单和白名单都会被清空。操作前会保存快照，可恢复。")
-            .setNegativeButton("取消", null)
-            .setPositiveButton("清空", new DialogInterface.OnClickListener() {
-                public void onClick(DialogInterface dialog, int which) {
-                    mutate("rules_clear", "清空全部", new Change() {
-                        public void apply(List<String> black, List<String> white) {
-                            black.clear();
-                            white.clear();
-                        }
-                    }, null);
-                }
-            }).show();
+        new HgComponents.LiquidAlert(this, "清空全部规则", "黑名单和白名单都会被清空。操作前会保存快照，可随时恢复。")
+                .addAction("清空全部", HgComponents.LiquidAlert.STYLE_DESTRUCTIVE, new Runnable() {
+                    public void run() {
+                        mutate("rules_clear", "清空全部", new Change() {
+                            public void apply(List<String> black, List<String> white) {
+                                black.clear();
+                                white.clear();
+                            }
+                        }, null);
+                    }
+                })
+                .addAction("取消", HgComponents.LiquidAlert.STYLE_DEFAULT, null)
+                .show();
     }
 
     private void addBlockingPreset() {
@@ -291,9 +367,8 @@ public class RulesActivity extends LoggedActivity {
                 }
                 List<String> nextBlack = new ArrayList<String>(oldBlack);
                 List<String> nextWhite = new ArrayList<String>(oldWhite);
-                try {
-                    change.apply(nextBlack, nextWhite);
-                } catch (Exception e) {
+                try { change.apply(nextBlack, nextWhite); }
+                catch (Exception e) {
                     finishWork(false, label + "失败：" + message(e));
                     audit(category, "failure", message(e));
                     return;
@@ -340,53 +415,51 @@ public class RulesActivity extends LoggedActivity {
 
     private boolean snapshot(List<String> black, List<String> white) {
         return prefs.edit()
-            .putString(SNAP_BLACK, FwRules.join(black))
-            .putString(SNAP_WHITE, FwRules.join(white))
-            .putLong(SNAP_TIME, System.currentTimeMillis())
-            .commit();
+                .putString(SNAP_BLACK, FwRules.join(black))
+                .putString(SNAP_WHITE, FwRules.join(white))
+                .putLong(SNAP_TIME, System.currentTimeMillis())
+                .commit();
     }
 
     private void render(List<String> black, List<String> white) {
         blackList.removeAllViews();
         whiteList.removeAllViews();
-        blackCount.setText("黑名单  " + black.size());
-        whiteCount.setText("白名单  " + white.size());
+        blackHeader.setText("阻止规则（黑名单 · " + black.size() + "）");
+        whiteHeader.setText("允许规则（白名单 · " + white.size() + "）");
         renderList(blackList, black, true);
         renderList(whiteList, white, false);
     }
 
     private void renderList(LinearLayout parent, List<String> rules, final boolean black) {
         if (rules.isEmpty()) {
-            TextView empty = text("暂无规则", 13, UiStyle.TEXT_3);
-            empty.setPadding(dp(9), dp(10), dp(9), dp(10));
+            TextView empty = text("暂无规则", 13, UiStyle.textTertiary(this), false);
+            empty.setPadding(dp(16), dp(14), dp(16), dp(14));
             parent.addView(empty, lp(-1, -2));
             return;
         }
-        for (final String rule : rules) {
+        for (int i = 0; i < rules.size(); i++) {
+            final String rule = rules.get(i);
+            if (i > 0) HgComponents.addDivider(parent, this, 16);
             LinearLayout row = new LinearLayout(this);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(dp(11), dp(5), dp(5), dp(5));
-            row.setBackground(UiStyle.panel(this,UiStyle.SURFACE));
-            TextView name = text(rule, 13, UiStyle.TEXT);
-            name.setGravity(Gravity.CENTER_VERTICAL);
-            name.setSingleLine(false);
+            row.setPadding(dp(16), dp(10), dp(10), dp(10));
+            TextView name = new TextView(this);
+            name.setText(rule);
+            name.setTextSize(13.5f);
+            name.setTextColor(UiStyle.textPrimary(this));
+            Fonts.applyMono(name);
             row.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
-            TextView del = action("×", "删除 " + rule, new View.OnClickListener() {
-                public void onClick(View v) { deleteRule(black, rule); }
-            });
-            del.setTextColor(UiStyle.DANGER);
-            row.addView(del, lp(dp(48), dp(48)));
-            LinearLayout.LayoutParams rp = lp(-1, -2);
-            rp.bottomMargin = dp(1);
-            parent.addView(row, rp);
+            View del = HgComponents.circularIconButton(this, SfIcons.TRASH, UiStyle.accentDanger(this), null,
+                    loggedClick("删除 " + rule, new View.OnClickListener() {
+                        public void onClick(View v) { deleteRule(black, rule); }
+                    }));
+            row.addView(del, lp(dp(34), dp(34)));
+            parent.addView(row);
         }
     }
 
     private boolean beginWork(String message) {
-        if (busy) {
-            Toast.makeText(this, "请等待当前操作完成", Toast.LENGTH_SHORT).show();
-            return false;
-        }
+        if (busy) { Toast.makeText(this, "请等待当前操作完成", Toast.LENGTH_SHORT).show(); return false; }
         busy = true;
         status.setText(message);
         return true;
@@ -406,16 +479,18 @@ public class RulesActivity extends LoggedActivity {
     private void updateWarning() {
         boolean active = prefs.getBoolean("fw_block_zy", false);
         warning.setVisibility(active ? View.VISIBLE : View.GONE);
-        warning.setText("注意：卓越防火墙拦截 fw_block_zy 正在生效，手动编辑可能影响其一键复原状态。");
+        warning.setText("提示：卓越防火墙拦截 fw_block_zy 正在生效，手动编辑可能影响其一键复原状态。");
     }
 
     private void updateSnapshotLabel() {
         long time = prefs.getLong(SNAP_TIME, 0);
         restoreButton.setEnabled(time > 0 && !busy);
-        restoreButton.setAlpha(time > 0 ? 1f : .45f);
-        restoreButton.setText(time > 0
-            ? "恢复快照 " + DateFormat.getTimeInstance(DateFormat.SHORT).format(new Date(time))
-            : "恢复快照");
+        restoreButton.setAlpha(time > 0 ? 1f : 0.45f);
+        if (restoreLabel != null) {
+            restoreLabel.setText(time > 0
+                    ? "恢复 " + DateFormat.getTimeInstance(DateFormat.SHORT).format(new Date(time))
+                    : "恢复快照");
+        }
     }
 
     private String validate(String value) {
@@ -429,9 +504,7 @@ public class RulesActivity extends LoggedActivity {
 
     private List<String> cleanCopy(List<String> source) {
         ArrayList<String> copy = new ArrayList<String>();
-        if (source != null) {
-            for (String rule : source) if (rule != null && rule.length() > 0) copy.add(rule);
-        }
+        if (source != null) for (String rule : source) if (rule != null && rule.length() > 0) copy.add(rule);
         return copy;
     }
 
@@ -451,72 +524,25 @@ public class RulesActivity extends LoggedActivity {
         return e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
     }
 
-    private TextView sectionTitle(String label, int color) {
-        TextView view = text(label, 13, color);
-        view.setGravity(Gravity.CENTER_VERTICAL);
-        view.setPadding(dp(4), dp(6), dp(4), dp(6));
-        return view;
-    }
-
-    private TextView action(String label, final String description, final View.OnClickListener listener) {
-        TextView view = text(label, 25, 0xFFF4F6F8);
-        view.setGravity(Gravity.CENTER);
-        view.setContentDescription(description);
-        view.setBackground(selectableBackground(0x00000000));
-        view.setOnClickListener(loggedClick(description,listener));
-        return view;
-    }
-
-    private TextView compactButton(final String label, int color, final View.OnClickListener listener) {
-        TextView view = text(label, 12, Color.WHITE);
-        view.setGravity(Gravity.CENTER);
-        view.setPadding(dp(9), 0, dp(9), 0);
-        view.setSingleLine(true);
-        view.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        view.setMinWidth(dp(48));
-        view.setBackground(UiStyle.button(this,color));
-        view.setOnClickListener(loggedClick(label,listener));
-        return view;
-    }
-
     private View.OnClickListener loggedClick(final String action, final View.OnClickListener listener) {
-        return new View.OnClickListener() { public void onClick(View view) {
-            OperationLog.Span span=OperationLog.begin("UI","BUTTON_CLICK","activity=RulesActivity action="+action);
-            try { listener.onClick(view); OperationLog.result(span,"DISPATCHED","handler returned"); }
-            catch (Throwable error) { OperationLog.fail(span,error); if(error instanceof RuntimeException) throw (RuntimeException)error; if(error instanceof Error) throw (Error)error; throw new RuntimeException(error); }
-        }};
+        return new View.OnClickListener() {
+            public void onClick(View view) {
+                OperationLog.Span span = OperationLog.begin("UI", "BUTTON_CLICK", "activity=RulesActivity action=" + action);
+                try { listener.onClick(view); OperationLog.result(span, "DISPATCHED", "handler returned"); }
+                catch (Throwable error) { OperationLog.fail(span, error); if (error instanceof RuntimeException) throw (RuntimeException) error; if (error instanceof Error) throw (Error) error; throw new RuntimeException(error); }
+            }
+        };
     }
 
-    private TextView text(String value, float size, int color) {
+    private TextView text(String value, float size, int color, boolean bold) {
         TextView view = new TextView(this);
         view.setText(value);
         view.setTextSize(size);
         view.setTextColor(color);
-        view.setLetterSpacing(0);
-        Fonts.apply(view);
+        if (bold) Fonts.applyUiBold(view); else Fonts.applyUi(view);
         return view;
     }
 
-    private GradientDrawable selectableBackground(int color) {
-        GradientDrawable drawable = new GradientDrawable();
-        drawable.setColor(color);
-        drawable.setCornerRadius(dp(4));
-        return drawable;
-    }
-
-    private GradientDrawable fieldBackground() {
-        GradientDrawable drawable = new GradientDrawable();
-        drawable.setColor(Color.WHITE);
-        drawable.setStroke(dp(1), 0xFFCBD0D6);
-        drawable.setCornerRadius(dp(4));
-        return drawable;
-    }
-
-    private LinearLayout.LayoutParams lp(int width, int height) {
-        return new LinearLayout.LayoutParams(width, height);
-    }
-
-    private int dp(int value) {
-        return (int)(value * getResources().getDisplayMetrics().density + .5f);
-    }
+    private LinearLayout.LayoutParams lp(int width, int height) { return new LinearLayout.LayoutParams(width, height); }
+    private int dp(int value) { return UiStyle.dp(this, value); }
 }

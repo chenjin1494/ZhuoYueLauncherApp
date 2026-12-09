@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.helper.urlfeeder"
-    android:versionCode="108" android:versionName="7.20">
+    android:versionCode="109" android:versionName="8.00">
     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34"/>
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.SET_WALLPAPER"/>
@@ -33,14 +33,18 @@
         <provider android:name="rikka.shizuku.ShizukuProvider" android:authorities="com.helper.urlfeeder.shizuku"
                   android:multiprocess="false" android:enabled="true" android:exported="true"
                   android:permission="android.permission.INTERACT_ACROSS_USERS_FULL"/>
-        <activity android:name=".StatusActivity" android:exported="false"/>
-        <activity android:name=".RulesActivity" android:exported="false"/>
-        <activity android:name=".AuditActivity" android:exported="false"/>
+        <activity android:name=".StatusActivity" android:exported="false"
+                  android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"/>
+        <activity android:name=".RulesActivity" android:exported="false"
+                  android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"/>
+        <activity android:name=".AuditActivity" android:exported="false"
+                  android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"/>
         <activity android:name=".ShotActivity" android:exported="false"
                   android:theme="@style/ShotTheme"
                   android:excludeFromRecents="true" android:noHistory="true"
                   android:taskAffinity=""/>
         <activity android:name=".MainActivity" android:exported="true"
+                  android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
                   android:launchMode="singleTask">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>

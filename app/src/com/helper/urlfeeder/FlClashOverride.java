@@ -53,12 +53,17 @@ public final class FlClashOverride {
     }
 
     public static void showImportDialog(final Activity activity) {
-        new AlertDialog.Builder(activity)
-            .setTitle("导入 FlClash 覆写脚本")
-            .setMessage("脚本会把内置 VPN 的上报域名拦截规则交给 FlClash。Android 同时只能运行一个 VPN；FlClash 运行时，内置 VPN 会自动暂停。\n\n导入后请在 FlClash 的覆写脚本编辑器中粘贴并保存。")
-            .setPositiveButton("复制并打开", new android.content.DialogInterface.OnClickListener(){ public void onClick(android.content.DialogInterface d,int w){ copyAndOpen(activity); }})
-            .setNeutralButton("分享脚本文件", new android.content.DialogInterface.OnClickListener(){ public void onClick(android.content.DialogInterface d,int w){ shareFile(activity); }})
-            .setNegativeButton("取消", null)
+        new HgComponents.LiquidAlert(
+                activity,
+                "导入 FlClash 覆写脚本",
+                "脚本会把内置 VPN 的上报域名拦截规则交给 FlClash。Android 同时只能运行一个 VPN；FlClash 运行时，内置 VPN 会自动暂停。\n\n导入后请在 FlClash 的覆写脚本编辑器中粘贴并保存。")
+            .addAction("复制并打开", HgComponents.LiquidAlert.STYLE_PRIMARY, new Runnable() {
+                public void run() { copyAndOpen(activity); }
+            })
+            .addAction("分享脚本文件", HgComponents.LiquidAlert.STYLE_DEFAULT, new Runnable() {
+                public void run() { shareFile(activity); }
+            })
+            .addAction("取消", HgComponents.LiquidAlert.STYLE_DEFAULT, null)
             .show();
     }
 

@@ -174,19 +174,27 @@ public class Updater {
     static void promptInstall(final Activity act, final File apk, final String nvn, final String mvn) {
         OperationLog.event("UPDATE","INSTALL_PROMPT","START","remote="+nvn+" local="+mvn);
         try {
-            new AlertDialog.Builder(act)
-                .setTitle("发现新版本 v" + nvn)
-                .setMessage("当前版本 v" + mvn + "\n安装包已下载完成，是否立即安装？\n\n"
-                          + "· 升级不会清空设置（同签名覆盖安装）\n"
-                          + "· 若提示“未知来源”，请允许本应用安装应用")
-                .setPositiveButton("立即安装", new DialogInterface.OnClickListener() {
-                    public void onClick(DialogInterface d, int w) { OperationLog.event("UPDATE","INSTALL_PROMPT","OK","choice=install"); install(act, apk); }
+            new HgComponents.LiquidAlert(
+                    act,
+                    "发现新版本 v" + nvn,
+                    "当前版本 v" + mvn + "\n安装包已下载完成，是否立即安装？\n\n"
+                        + "· 升级不会清空设置（同签名覆盖安装）\n"
+                        + "· 若提示“未知来源”，请允许本应用安装应用")
+                .addAction("立即安装", HgComponents.LiquidAlert.STYLE_PRIMARY, new Runnable() {
+                    public void run() {
+                        OperationLog.event("UPDATE","INSTALL_PROMPT","OK","choice=install");
+                        install(act, apk);
+                    }
                 })
-                .setNegativeButton("以后再说", new DialogInterface.OnClickListener() {
-                    public void onClick(DialogInterface d, int w) { OperationLog.event("UPDATE","INSTALL_PROMPT","CANCELED","choice=later"); }
+                .addAction("以后再说", HgComponents.LiquidAlert.STYLE_DEFAULT, new Runnable() {
+                    public void run() {
+                        OperationLog.event("UPDATE","INSTALL_PROMPT","CANCELED","choice=later");
+                    }
                 })
-                .setOnCancelListener(new DialogInterface.OnCancelListener() {
-                    public void onCancel(DialogInterface d) { OperationLog.event("UPDATE","INSTALL_PROMPT","CANCELED","choice=outside_or_back"); }
+                .setOnCancel(new Runnable() {
+                    public void run() {
+                        OperationLog.event("UPDATE","INSTALL_PROMPT","CANCELED","choice=outside_or_back");
+                    }
                 })
                 .show();
         } catch (Throwable t) { OperationLog.event("UPDATE","INSTALL_PROMPT","FAIL",OperationLog.stack(t)); Toast.makeText(act, "提示失败: " + t, Toast.LENGTH_LONG).show(); }
